@@ -1102,7 +1102,13 @@ aiButton.addEventListener("click", async () => {
         aiButton.disabled = !aiFailure;
     }
 });
-
+const stressTools = CpeasyStress.attach({
+    editor,
+    runButton: runBtn,
+    getCompiler: () =>
+        CPEASY_CONFIG.judge0Compilers[langSelect.value] || langSelect.value,
+    execute: executeOnJudge0
+});
     const cleanupResizers = setupResizers({ rightPane, editor });
     runBtn.addEventListener('click', () => runCode());
     editor.addKeyMap({
@@ -1131,6 +1137,7 @@ document.getElementById('close-cpeasy-ide').addEventListener('click', () => {
 clearAiFailure();
 editor.off("change", clearAiFailure);
 clearAiFailure();
+    stressTools.dispose();
     cppEditorTools.dispose();
     cleanupResizers();
 setFocusMode(false);
@@ -1155,6 +1162,7 @@ rightPane.remove();
     });
 
     async function runCode() {
+        if (stressTools.isRunning()) return;
     if (runBtn.disabled) return;
     clearAiFailure();
 
@@ -1234,6 +1242,7 @@ setRunButtonState(true);
     }
 
     async function runCustomCode() {
+          if (stressTools.isRunning()) return;
     // Both execution buttons share the same running state.
     if (runBtn.disabled) return;
         clearAiFailure();

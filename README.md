@@ -153,6 +153,56 @@ Run a solution, then click **Explain failure** after a supported failure.
 - AI requests use the local backend and local Ollama model. Existing code
   execution still sends source code and test input to Judge0.
 
+## Stress Testing
+
+The Stress Test panel compares the editor's current C++ solution against
+a user-supplied trusted reference solution on generated inputs.
+
+### Usage
+
+1. Open the cpeasy editor and enter the candidate solution.
+2. Click **Stress Test**.
+3. Enter a C++ input generator and trusted C++ reference solution.
+4. Choose a starting seed and between 1 and 20 iterations.
+5. Click **Start**.
+
+The generator receives one unsigned 32-bit seed on standard input.
+It must print one complete valid problem input on standard output.
+
+Each iteration:
+
+1. Runs the generator.
+2. Runs the reference solution on the generated input.
+3. Runs the candidate solution on the same input.
+4. Compares their outputs.
+
+Testing stops at the first mismatch or execution failure.
+
+### Reproduction and reports
+
+The panel displays the failing seed, input, and outputs.
+Download report exports the source snapshots, compiler identifier,
+run settings, outcome, and last case as JSON.
+
+Candidate code is captured when Start is clicked.
+Later editor changes do not alter that running stress session.
+
+### Limits
+
+- Uses the existing remote Judge0 execution service.
+- Each iteration requires three execution submissions, plus polling.
+- Maximum 20 iterations per session.
+- Maximum 64 KiB per source file and 32 KiB of generated input.
+- Comparison normalizes CRLF line endings and trims outer whitespace.
+- Internal whitespace differences remain significant.
+- Special checkers, floating-point tolerance, interactive problems,
+  and multiple valid output formats are not supported.
+- A faulty generator or reference solution can produce misleading results.
+- Stop prevents further submissions after the current request completes;
+  it does not terminate an already submitted Judge0 job.
+- Matching all generated cases does not prove correctness.
+- This implementation has not yet been verified end to end.
+
 ## Getting Started
 
 ### Requirements

@@ -46,7 +46,8 @@
     "src/content/config.js",
     "src/content/utils.js",
     "src/content/cpp-editor.js",
-    "src/content/ide.js"
+"src/content/stress-testing.js",
+"src/content/ide.js"
 ]
     }
   ],
