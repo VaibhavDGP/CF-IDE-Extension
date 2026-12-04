@@ -20,8 +20,9 @@
   "host_permissions": [
     "*://codeforces.com/*",
     "*://*.codeforces.com/*",
-    "https://ce.judge0.com/*"
-  ],
+    "https://ce.judge0.com/*",
+    "http://127.0.0.1:3001/*"
+],
   "background": {
     "service_worker": "src/background/service-worker.js"
   },

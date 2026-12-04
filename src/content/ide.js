@@ -991,6 +991,118 @@ latestResults = new Array(latestCases.length).fill(null);
 
 renderTestInterface(latestCases, latestResults);
 
+    let aiFailure = null;
+let aiBusy = false;
+let aiVersion = 0;
+
+const aiButton = document.createElement("button");
+aiButton.type = "button";
+aiButton.className = "cpeasy-primary-btn";
+aiButton.textContent = "Explain failure";
+aiButton.disabled = true;
+aiButton.title =
+    "Explains this failed run using a local Ollama model.";
+
+runBtn.insertAdjacentElement("afterend", aiButton);
+
+const aiPanel = document.createElement("div");
+aiPanel.hidden = true;
+aiPanel.setAttribute("role", "status");
+aiPanel.style.cssText = [
+    "padding:12px",
+    "margin:8px",
+    "border:1px solid #64748b",
+    "border-radius:8px",
+    "white-space:pre-wrap",
+    "overflow:auto",
+    "max-height:240px",
+    "flex-shrink:0",
+    "font-size:13px",
+    "line-height:1.6"
+].join(";");
+
+rightPane.querySelector(".cpeasy-workspace").appendChild(aiPanel);
+
+function clearAiFailure() {
+    aiVersion++;
+    aiFailure = null;
+    aiButton.disabled = true;
+    aiPanel.hidden = true;
+    aiPanel.textContent = "";
+}
+
+editor.on("change", clearAiFailure);
+
+function rememberAiFailure(code, tc, response, input) {
+    if (editor.getValue() !== code) return;
+
+    const result = normalizeRunResult(response, tc);
+
+    if (![
+        "Wrong Answer",
+        "Compilation Error",
+        "Runtime Error",
+        "Time Limit Exceeded"
+    ].includes(result.status)) {
+        return;
+    }
+
+    // Preserve the first failed sample from this run.
+    if (aiFailure) return;
+
+    aiFailure = {
+        problem: document.querySelector(".problem-statement")?.innerText || "",
+        code,
+        input: String(input ?? ""),
+        expected: tc.expected == null
+            ? "(No expected output available)"
+            : String(tc.expected),
+        actual: result.actual || "",
+        error: result.error || "",
+        status: result.status
+    };
+
+    aiButton.disabled = aiBusy;
+}
+
+aiButton.addEventListener("click", async () => {
+    if (!aiFailure || aiBusy) return;
+
+    const version = aiVersion;
+    const snapshot = { ...aiFailure };
+
+    aiBusy = true;
+    aiButton.disabled = true;
+    aiPanel.hidden = false;
+    aiPanel.textContent = "Examining the failed run…";
+
+    try {
+        const response = await chrome.runtime.sendMessage({
+            action: "explainFailure",
+            payload: snapshot
+        });
+
+        if (!rightPane.isConnected || version !== aiVersion) return;
+
+        if (!response?.success) {
+            throw new Error(response?.error || "No explanation received.");
+        }
+
+        // Render model output as text, never HTML.
+        aiPanel.textContent =
+            "AI hint — check it against your code.\n" +
+            "Based on the captured run input and output.\n\n" +
+            response.explanation;
+    } catch (error) {
+        if (rightPane.isConnected && version === aiVersion) {
+            aiPanel.textContent = error.message;
+        }
+    } finally {
+        aiBusy = false;
+        aiButton.disabled = !aiFailure;
+    }
+});
+
     const cleanupResizers = setupResizers({ rightPane, editor });
     runBtn.addEventListener('click', () => runCode());
     editor.addKeyMap({
@@ -1015,6 +1127,10 @@ runBtn.setAttribute(
 
 document.getElementById('close-cpeasy-ide').addEventListener('click', () => {
     if (stopwatchInterval) clearInterval(stopwatchInterval);
+    editor.off("change", clearAiFailure);
+clearAiFailure();
+editor.off("change", clearAiFailure);
+clearAiFailure();
     cppEditorTools.dispose();
     cleanupResizers();
 setFocusMode(false);
@@ -1039,8 +1155,11 @@ rightPane.remove();
     });
 
     async function runCode() {
-        const code = editor.getValue();
-        const selectedMode = langSelect.value;
+    if (runBtn.disabled) return;
+    clearAiFailure();
+
+    const code = editor.getValue();
+    const selectedMode = langSelect.value;
 
         if (!code.trim()) {
             renderNotice("Code is empty. Add a solution before running samples.", "error");
@@ -1117,7 +1236,7 @@ setRunButtonState(true);
     async function runCustomCode() {
     // Both execution buttons share the same running state.
     if (runBtn.disabled) return;
-
+        clearAiFailure();
     const code = editor.getValue();
     const selectedMode = langSelect.value;
 
@@ -1219,6 +1338,15 @@ setRunButtonState(true);
         try {
             const compilerName = CPEASY_CONFIG.judge0Compilers[selectedMode] || selectedMode;
             const response = await executeOnJudge0({ compilerName, code, stdin: unit.stdin });
+
+            if (unit.type !== "batch") {
+    rememberAiFailure(
+        code,
+        latestCases[unit.displayIndex],
+        response,
+        unit.stdin
+    );
+}
 
             cppEditorTools.showCompilerErrors(
     response?.compiler_error || "",

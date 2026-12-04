@@ -257,3 +257,75 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
     return true;
 });
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request?.action !== "explainFailure") return;
+
+    let allowed = false;
+
+    try {
+        const url = new URL(sender.url);
+
+        allowed =
+            sender.id === chrome.runtime.id &&
+            Boolean(sender.tab) &&
+            url.protocol === "https:" &&
+            (
+                url.hostname === "codeforces.com" ||
+                url.hostname.endsWith(".codeforces.com")
+            );
+    } catch {
+        // Invalid sender URL.
+    }
+
+    if (!allowed) {
+        sendResponse({ success: false, error: "Invalid sender." });
+        return;
+    }
+
+    (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 190000);
+
+        try {
+            const response = await fetch("http://127.0.0.1:3001/explain", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(request.payload),
+                signal: controller.signal
+            });
+
+            const data = await response.json();
+
+            // The backend can return an error after sending its headers.
+            if (!response.ok || data.error) {
+                throw new Error(data.error || "Explanation request failed.");
+            }
+
+            if (
+                typeof data.explanation !== "string" ||
+                !data.explanation.trim()
+            ) {
+                throw new Error("Invalid explanation response.");
+            }
+
+            sendResponse({
+                success: true,
+                explanation: data.explanation
+            });
+        } catch (error) {
+            sendResponse({
+                success: false,
+                error: controller.signal.aborted
+                    ? "Local AI request timed out."
+                    : error instanceof TypeError
+                        ? "Cannot reach the AI backend. Start it and retry."
+                        : error.message
+            });
+        } finally {
+            clearTimeout(timer);
+        }
+    })();
+
+    return true;
+});

@@ -61,6 +61,98 @@ The Submit button saves your draft and opens the Codeforces submission page. The
 
 **You review the form and make the final submission on Codeforces yourself.**
 
+## Optional AI Debugging Coach
+
+cpeasy includes an optional **Explain failure** integration with a local
+Ollama model.
+
+After a supported failed run, the user can request a short explanation
+containing:
+
+- A likely cause.
+- Evidence from the submitted code and run results.
+- A suggested next debugging check.
+
+The integration captures the first supported failure from a run.
+Supported failures include compilation errors, runtime errors, time-limit
+errors, and wrong answers.
+
+Starting another run or editing the source clears the previous AI context.
+Explanations are displayed as plain text and do not modify the user's code.
+
+### Architecture
+
+```text
+Explain failure button
+        |
+        v
+Chrome extension service worker
+        |
+        v
+Local Express backend — 127.0.0.1:3001
+        |
+        v
+Local Ollama API — 127.0.0.1:11434
+        |
+        v
+Debugging hint displayed in the IDE
+```
+
+### Requirements
+
+- Node.js 22 or newer.
+- Ollama installed and running.
+- The `qwen2.5-coder:3b` model downloaded.
+- The local AI backend running.
+
+This configuration uses local inference and requires no cloud API key.
+Model downloads require an internet connection.
+
+### Setup
+
+Download the model:
+
+```bash
+ollama pull qwen2.5-coder:3b
+```
+
+Install backend dependencies:
+
+```bash
+cd ai-server
+npm install
+```
+
+Copy `.env.example` to `.env`. Set `EXTENSION_ID` to the cpeasy extension
+ID shown at `chrome://extensions` with Developer mode enabled.
+
+Start the backend:
+
+```bash
+node --env-file=.env server.mjs
+```
+
+Reload the Chrome extension and refresh the Codeforces problem page.
+
+Run a solution, then click **Explain failure** after a supported failure.
+
+### Scope and limitations
+
+- The integration code is provided; end-to-end operation and explanation
+  quality have not yet been verified for this version.
+- AI hints may be incorrect and do not establish solution correctness.
+- The default local model is intended for short debugging explanations.
+- Source code is limited to 8,000 characters for AI requests.
+- Long problem statements, inputs, outputs, and diagnostics are shortened
+  before inference.
+- The backend handles one AI request at a time and allows up to five
+  requests per minute.
+- Requests time out after three minutes. Performance depends on hardware.
+- The backend accepts requests from the configured extension origin and
+  listens on the local computer only. It is not a public hosting setup.
+- AI requests use the local backend and local Ollama model. Existing code
+  execution still sends source code and test input to Judge0.
+
 ## Getting Started
 
 ### Requirements
